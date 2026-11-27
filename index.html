@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>JoKerApp Beam</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:18px}
+.c{max-width:420px;margin:48px auto;background:#171a21;border:1px solid #262b36;border-radius:16px;padding:22px;text-align:center}
+h1{font-size:24px;margin:0 0 4px}.sub{color:#8a9;font-size:13px;margin:0 0 18px}
+.st{min-height:22px;margin:14px 0;color:#9db}.ko{color:#f9a}
+input{width:100%;box-sizing:border-box;font-size:24px;letter-spacing:6px;text-transform:uppercase;text-align:center;padding:12px;border-radius:10px;border:1px solid #39415a;background:#0f1115;color:#fff;margin:8px 0}
+button{width:100%;background:#2f6fed;color:#fff;border:0;border-radius:10px;padding:14px;font-size:16px;font-weight:600}
+.spin{width:28px;height:28px;border:3px solid #262b36;border-top-color:#2f6fed;border-radius:50%;margin:8px auto;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}.foot{color:#556;font-size:11px;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="c">
+  <h1>JoKerApp Beam</h1>
+  <p class="sub">Transfert de fichiers PC ⇄ téléphone</p>
+  <div id="wait"><div class="spin"></div><div class="st" id="st">Recherche du PC…</div></div>
+  <form id="ask" style="display:none" onsubmit="return setCode()">
+    <p>Code d'accès affiché dans BoqueBeam sur le PC :</p>
+    <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters">
+    <button>Continuer</button>
+  </form>
+  <p class="foot">JoKerApp</p>
+</div>
+<script>
+var REPO='JoKerApp-Beam/jokerapp-beam.github.io', attempt=0;
+function q(){var h={};location.hash.replace(/^#/,'').split('&').forEach(function(kv){var p=kv.split('=');if(p[0])h[p[0]]=decodeURIComponent(p[1]||'');});return h;}
+var H=q(), code=(H.k||localStorage.getItem('bbcode')||'').toUpperCase(), target=H.p||'/';
+if(H.k){localStorage.setItem('bbcode',code);history.replaceState(null,'',location.pathname);}
+function st(t,ko){var e=document.getElementById('st');e.textContent=t;e.className='st'+(ko?' ko':'');}
+function setCode(){code=document.getElementById('code').value.trim().toUpperCase();if(code.length!=6)return false;localStorage.setItem('bbcode',code);
+  document.getElementById('ask').style.display='none';document.getElementById('wait').style.display='';go();return false;}
+function timeout(p,ms){return Promise.race([p,new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'));},ms);})]);}
+function getJson(u,h){return timeout(fetch(u,{cache:'no-store',headers:h||{}}),8000).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();});}
+function candidates(){var l=[getJson('beam.json?t='+Date.now())];
+  if(attempt%4==0)l.push(getJson('https://api.github.com/repos/'+REPO+'/contents/beam.json',{'Accept':'application/vnd.github.raw+json'}));
+  return l.map(function(p){return p.catch(function(){return null;});});}
+function alive(url){return timeout(fetch(url+'/api/ping',{cache:'no-store'}),7000).then(function(r){return r.ok;}).catch(function(){return false;});}
+function go(){
+  if(!/^[A-Z2-9]{6}$/.test(code)){document.getElementById('wait').style.display='none';document.getElementById('ask').style.display='';return;}
+  Promise.all(candidates()).then(function(list){
+    var urls=[];list.forEach(function(j){if(j&&j.state=='online'&&/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.url)&&urls.indexOf(j.url)<0)urls.push(j.url);});
+    return urls.reduce(function(acc,u){return acc.then(function(f){return f||alive(u).then(function(ok){return ok?u:null;});});},Promise.resolve(null));
+  }).then(function(url){
+    if(url){st('PC trouvé, connexion…');location.replace(url+target+(target.indexOf('?')<0?'?':'&')+'k='+encodeURIComponent(code));return;}
+    attempt++;st(attempt<2?'Recherche du PC…':'PC hors ligne : lancez BoqueBeam puis « Démarrer ». Nouvel essai automatique…',attempt>=2);
+    setTimeout(go,5000);
+  });
+}
+go();
+</script>
+</body>
+</html>
