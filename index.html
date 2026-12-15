@@ -9,11 +9,12 @@
 body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:18px}
 .c{max-width:420px;margin:48px auto;background:#171a21;border:1px solid #262b36;border-radius:16px;padding:22px;text-align:center}
 h1{font-size:24px;margin:0 0 4px}.sub{color:#8a9;font-size:13px;margin:0 0 18px}
-.st{min-height:22px;margin:14px 0;color:#9db}.ko{color:#f9a}
+.st{min-height:22px;margin:14px 0;color:#9db;line-height:1.4}.ko{color:#f9a}
 input{width:100%;box-sizing:border-box;font-size:24px;letter-spacing:6px;text-transform:uppercase;text-align:center;padding:12px;border-radius:10px;border:1px solid #39415a;background:#0f1115;color:#fff;margin:8px 0}
 button{width:100%;background:#2f6fed;color:#fff;border:0;border-radius:10px;padding:14px;font-size:16px;font-weight:600}
 .spin{width:28px;height:28px;border:3px solid #262b36;border-top-color:#2f6fed;border-radius:50%;margin:8px auto;animation:r 1s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}.foot{color:#556;font-size:11px;margin-top:18px}
+details{text-align:left;color:#8a9;font-size:13px;line-height:1.45;margin-top:6px}summary{cursor:pointer;color:#9db;text-align:center}
 </style>
 </head>
 <body>
@@ -26,6 +27,10 @@ button{width:100%;background:#2f6fed;color:#fff;border:0;border-radius:10px;padd
     <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters">
     <button>Continuer</button>
   </form>
+  <details><summary>Comprendre</summary>
+    <p>Le PC partage ses fichiers par un lien Cloudflare gratuit mais temporaire. Si le PC perd Internet un moment (veille, Wi-Fi coupé), Cloudflare supprime ce lien : BoqueBeam en crée un nouveau tout seul et cette page le retrouve automatiquement.</p>
+    <p>Si Cloudflare reçoit trop de demandes, il refuse les nouveaux liens quelques minutes : la page affiche l'heure du prochain essai, il n'y a rien à faire.</p>
+  </details>
   <p class="foot">JoKerApp</p>
 </div>
 <script>
@@ -42,15 +47,30 @@ function candidates(){var l=[getJson('beam.json?t='+Date.now())];
   if(attempt%4==0)l.push(getJson('https://api.github.com/repos/'+REPO+'/contents/beam.json',{'Accept':'application/vnd.github.raw+json'}));
   return l.map(function(p){return p.catch(function(){return null;});});}
 function alive(url){return timeout(fetch(url+'/api/ping',{cache:'no-store'}),7000).then(function(r){return r.ok;}).catch(function(){return false;});}
+function hhmm(t){var d=new Date(t*1000);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function ago(t){var s=Math.max(0,Date.now()/1000-(t||0));return s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':Math.round(s/3600)+' h';}
+function explain(j){
+  if(!j)return['Impossible de lire l’état du PC (réseau du téléphone ?). Nouvel essai automatique…',true];
+  if(j.state=='online')return['Le PC a publié un lien il y a '+ago(j.updated)+' mais il ne répond pas : PC en veille ou Internet coupé ? Dès qu’il revient, BoqueBeam crée un nouveau lien tout seul. Nouvel essai automatique…',true];
+  if(j.state=='starting')return['Le PC prépare un nouveau lien ('+(j.msg||'l’ancien a été coupé')+'). Quelques secondes…',false];
+  if(j.state=='limited')return['Cloudflare limite pour l’instant les liens du PC (trop de demandes). Nouvel essai automatique vers '+hhmm(j.retry)+', rien à faire.',false];
+  return['PC hors ligne depuis '+ago(j.updated)+' : lance BoqueBeam puis « Démarrer ». Nouvel essai automatique…',true];
+}
 function go(){
   if(!/^[A-Z2-9]{6}$/.test(code)){document.getElementById('wait').style.display='none';document.getElementById('ask').style.display='';return;}
   Promise.all(candidates()).then(function(list){
-    var urls=[];list.forEach(function(j){if(j&&j.state=='online'&&/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.url)&&urls.indexOf(j.url)<0)urls.push(j.url);});
-    return urls.reduce(function(acc,u){return acc.then(function(f){return f||alive(u).then(function(ok){return ok?u:null;});});},Promise.resolve(null));
-  }).then(function(url){
-    if(url){st('PC trouvé, connexion…');location.replace(url+target+(target.indexOf('?')<0?'?':'&')+'k='+encodeURIComponent(code));return;}
-    attempt++;st(attempt<2?'Recherche du PC…':'PC hors ligne : lancez BoqueBeam puis « Démarrer ». Nouvel essai automatique…',attempt>=2);
-    setTimeout(go,5000);
+    var best=null,urls=[];
+    list.forEach(function(j){if(!j)return;if(!best||(j.updated||0)>(best.updated||0))best=j;
+      if(j.state=='online'&&/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.url)&&urls.indexOf(j.url)<0)urls.push(j.url);});
+    // The freshest copy wins: an older "online" (cached page) must not send the phone to a link that is gone.
+    if(best&&best.state!='online')urls=[];
+    return urls.reduce(function(acc,u){return acc.then(function(f){return f||alive(u).then(function(ok){return ok?u:null;});});},Promise.resolve(null))
+      .then(function(url){return {url:url,info:best};});
+  }).then(function(r){
+    if(r.url){st('PC trouvé, connexion…');location.replace(r.url+target+(target.indexOf('?')<0?'?':'&')+'k='+encodeURIComponent(code));return;}
+    attempt++;
+    if(attempt<2)st('Recherche du PC…');else{var e=explain(r.info);st(e[0],e[1]);}
+    setTimeout(go,attempt<12?5000:15000);
   });
 }
 go();
