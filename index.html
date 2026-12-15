@@ -29,7 +29,7 @@ details{text-align:left;color:#8a9;font-size:13px;line-height:1.45;margin-top:6p
   </form>
   <details><summary>Comprendre</summary>
     <p>Le PC partage ses fichiers par un lien Cloudflare gratuit mais temporaire. Si le PC perd Internet un moment (veille, Wi-Fi coupé), Cloudflare supprime ce lien : BoqueBeam en crée un nouveau tout seul et cette page le retrouve automatiquement.</p>
-    <p>Si Cloudflare reçoit trop de demandes, il refuse les nouveaux liens quelques minutes : la page affiche l'heure du prochain essai, il n'y a rien à faire.</p>
+    <p>Il arrive que Cloudflare refuse de créer un lien quelques minutes (service saturé, trop de demandes) : la page affiche l'heure du prochain essai, il n'y a rien à faire.</p>
   </details>
   <p class="foot">JoKerApp</p>
 </div>
@@ -52,8 +52,8 @@ function ago(t){var s=Math.max(0,Date.now()/1000-(t||0));return s<90?Math.round(
 function explain(j){
   if(!j)return['Impossible de lire l’état du PC (réseau du téléphone ?). Nouvel essai automatique…',true];
   if(j.state=='online')return['Le PC a publié un lien il y a '+ago(j.updated)+' mais il ne répond pas : PC en veille ou Internet coupé ? Dès qu’il revient, BoqueBeam crée un nouveau lien tout seul. Nouvel essai automatique…',true];
-  if(j.state=='starting')return['Le PC prépare un nouveau lien ('+(j.msg||'l’ancien a été coupé')+'). Quelques secondes…',false];
-  if(j.state=='limited')return['Cloudflare limite pour l’instant les liens du PC (trop de demandes). Nouvel essai automatique vers '+hhmm(j.retry)+', rien à faire.',false];
+  if(j.state=='starting')return['Le PC prépare un nouveau lien : '+(j.msg||'l’ancien a été coupé')+'. Cette page s’y connectera toute seule dès qu’il sera prêt.',false];
+  if(j.state=='limited')return['Cloudflare refuse pour l’instant de créer un lien pour le PC (service saturé ou trop de demandes). Nouvel essai automatique vers '+hhmm(j.retry)+', rien à faire.',false];
   return['PC hors ligne depuis '+ago(j.updated)+' : lance BoqueBeam puis « Démarrer ». Nouvel essai automatique…',true];
 }
 function go(){
